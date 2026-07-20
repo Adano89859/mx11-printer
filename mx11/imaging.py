@@ -46,6 +46,27 @@ def load_font(size: int = DEFAULT_FONT_SIZE):
     return ImageFont.load_default()
 
 
+#: Clockwise right-angle rotations mapped to Pillow's (counter-clockwise)
+#: transpose constants. Transpose is exact and lossless for 90/180/270.
+_ROTATIONS = {
+    90: Image.Transpose.ROTATE_270,
+    180: Image.Transpose.ROTATE_180,
+    270: Image.Transpose.ROTATE_90,
+}
+
+
+def _rotate(img: Image.Image, degrees: int) -> Image.Image:
+    """Rotate ``img`` clockwise by 0/90/180/270 degrees."""
+    if degrees == 0:
+        return img
+    try:
+        return img.transpose(_ROTATIONS[degrees])
+    except KeyError:
+        raise ValueError(
+            f"rotate must be one of 0/90/180/270, got {degrees!r}"
+        ) from None
+
+
 def _binarize(img: Image.Image, *, dither: bool, threshold: int) -> Image.Image:
     """Reduce a greyscale image to 1-bit.
 
@@ -60,14 +81,22 @@ def _binarize(img: Image.Image, *, dither: bool, threshold: int) -> Image.Image:
 
 
 def load_and_prepare(
-    path: str, *, dither: bool = True, threshold: int = DEFAULT_THRESHOLD
+    path: str,
+    *,
+    dither: bool = True,
+    threshold: int = DEFAULT_THRESHOLD,
+    rotate: int = 0,
 ) -> Image.Image:
-    """Load an image, resize to the printer width and reduce to 1-bit.
+    """Load an image, optionally rotate, resize to the printer width and
+    reduce to 1-bit.
 
+    Rotation (clockwise, right angles only) is applied first so a portrait
+    capture can be turned landscape before it is fitted to the strip width.
     Resizing preserves aspect ratio; the result is always exactly
     PRINTER_WIDTH_PX wide. See ``_binarize`` for dither vs threshold.
     """
     img = Image.open(path).convert("L")
+    img = _rotate(img, rotate)
     if img.width != PRINTER_WIDTH_PX:
         ratio = PRINTER_WIDTH_PX / img.width
         height = max(1, round(img.height * ratio))
@@ -87,12 +116,18 @@ def rows_from_image(img: Image.Image) -> Iterable[bytes]:
 
 
 def image_rows_from_file(
-    path: str, *, dither: bool = True, threshold: int = DEFAULT_THRESHOLD
+    path: str,
+    *,
+    dither: bool = True,
+    threshold: int = DEFAULT_THRESHOLD,
+    rotate: int = 0,
 ) -> List[bytes]:
     """Load, prepare and pack an image file into printable rows."""
     return list(
         rows_from_image(
-            load_and_prepare(path, dither=dither, threshold=threshold)
+            load_and_prepare(
+                path, dither=dither, threshold=threshold, rotate=rotate
+            )
         )
     )
 

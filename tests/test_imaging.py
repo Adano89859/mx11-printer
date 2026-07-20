@@ -64,6 +64,41 @@ class TestBinarization:
         assert any(row != full for row in rows)   # but not solid black
 
 
+class TestRotation:
+    """Per-call rotation so a game capture taken in another orientation still
+    fits the strip. Degrees are clockwise, restricted to right angles."""
+
+    def test_rotate_90_swaps_orientation(self, tmp_path):
+        path = _save_image(tmp_path, "L", (100, 50), 255)
+        straight = imaging.load_and_prepare(str(path))
+        rotated = imaging.load_and_prepare(str(path), rotate=90)
+        assert rotated.height != straight.height
+
+    def test_rotate_180_keeps_dimensions(self, tmp_path):
+        path = _save_image(tmp_path, "L", (ROW_WIDTH_PX, 4), 255)
+        straight = imaging.load_and_prepare(str(path))
+        rotated = imaging.load_and_prepare(str(path), rotate=180)
+        assert (rotated.width, rotated.height) == (straight.width, straight.height)
+
+    def test_rotate_180_flips_top_and_bottom(self, tmp_path):
+        img = Image.new("L", (ROW_WIDTH_PX, 2), 255)
+        for x in range(ROW_WIDTH_PX):
+            img.putpixel((x, 0), 0)  # top row black, bottom row white
+        path = tmp_path / "halfblack.png"
+        img.save(path)
+
+        rows = imaging.image_rows_from_file(
+            str(path), dither=False, threshold=128, rotate=180
+        )
+        assert rows[0] == bytes(ROW_WIDTH_BYTES)             # top now white
+        assert rows[-1] == bytes([0xFF] * ROW_WIDTH_BYTES)   # bottom now black
+
+    def test_invalid_rotation_raises(self, tmp_path):
+        path = _save_image(tmp_path, "L", (ROW_WIDTH_PX, 4), 255)
+        with pytest.raises(ValueError):
+            imaging.load_and_prepare(str(path), rotate=45)
+
+
 class TestImageRows:
     def test_row_count_matches_image_height(self, tmp_path):
         path = _save_image(tmp_path, "L", (ROW_WIDTH_PX, 5), 255)

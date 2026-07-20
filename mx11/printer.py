@@ -229,9 +229,12 @@ class AsyncMX11Printer:
         *,
         dither: bool = True,
         threshold: int = imaging.DEFAULT_THRESHOLD,
+        rotate: int = 0,
     ) -> None:
         await self._print_rows(
-            imaging.image_rows_from_file(path, dither=dither, threshold=threshold)
+            imaging.image_rows_from_file(
+                path, dither=dither, threshold=threshold, rotate=rotate
+            )
         )
 
     async def print_text(self, text: str) -> None:
@@ -293,10 +296,11 @@ class MX11Printer:
         *,
         dither: bool = True,
         threshold: int = imaging.DEFAULT_THRESHOLD,
+        rotate: int = 0,
     ) -> None:
         self._run(
             self._async_printer.print_image(
-                path, dither=dither, threshold=threshold
+                path, dither=dither, threshold=threshold, rotate=rotate
             )
         )
 
