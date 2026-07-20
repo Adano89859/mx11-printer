@@ -254,11 +254,14 @@ class AsyncMX11Printer:
         self,
         text: str,
         *,
+        font_size: int = imaging.DEFAULT_FONT_SIZE,
         feed_lines: Optional[int] = None,
         energy: Optional[int] = None,
     ) -> None:
         await self._print_rows(
-            imaging.text_rows(text), feed_lines=feed_lines, energy=energy
+            imaging.text_rows(text, font_size),
+            feed_lines=feed_lines,
+            energy=energy,
         )
 
     async def print_qr(
@@ -344,12 +347,13 @@ class MX11Printer:
         self,
         text: str,
         *,
+        font_size: int = imaging.DEFAULT_FONT_SIZE,
         feed_lines: Optional[int] = None,
         energy: Optional[int] = None,
     ) -> None:
         self._run(
             self._async_printer.print_text(
-                text, feed_lines=feed_lines, energy=energy
+                text, font_size=font_size, feed_lines=feed_lines, energy=energy
             )
         )
 

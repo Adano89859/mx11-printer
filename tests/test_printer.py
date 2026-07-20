@@ -413,6 +413,47 @@ class TestPerCallOverrides:
         assert feeds == [99, 77]
 
 
+class TestTextOptions:
+    """Per-call text size so the game can scale a caption without rebuilding
+    the printer."""
+
+    def test_font_size_override_changes_row_count(self):
+        async def scenario():
+            small_transport = FakeTransport()
+            small = AsyncMX11Printer(small_transport, chunk_delay=0)
+            await small.connect()
+            await small.print_text("Hola", font_size=20)
+
+            large_transport = FakeTransport()
+            large = AsyncMX11Printer(large_transport, chunk_delay=0)
+            await large.connect()
+            await large.print_text("Hola", font_size=48)
+            return small_transport, large_transport
+
+        small_transport, large_transport = run(scenario())
+        small_rows = sum(
+            1 for f in small_transport.written
+            if f[2] == protocol.CMD_DRAW_BITMAP_LINE
+        )
+        large_rows = sum(
+            1 for f in large_transport.written
+            if f[2] == protocol.CMD_DRAW_BITMAP_LINE
+        )
+        assert large_rows > small_rows
+
+    def test_facade_print_text_accepts_font_size(self):
+        transport = FakeTransport()
+        facade = MX11Printer(transport=transport, chunk_delay=0)
+        facade.connect()
+        facade.print_text("Hola", font_size=40)
+        facade.disconnect()
+        facade.close()
+
+        assert any(
+            f[2] == protocol.CMD_DRAW_BITMAP_LINE for f in transport.written
+        )
+
+
 class TestFlowControl:
     def test_xoff_pauses_writes_until_xon(self):
         async def scenario():
