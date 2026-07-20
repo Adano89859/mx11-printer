@@ -191,7 +191,16 @@ class AsyncMX11Printer:
     async def _send_command(self, cmd_id: int, payload: bytes = b"") -> None:
         await self._send_frame(protocol.make_command(cmd_id, payload))
 
-    async def _print_rows(self, rows: List[bytes]) -> None:
+    async def _print_rows(
+        self,
+        rows: List[bytes],
+        *,
+        feed_lines: Optional[int] = None,
+        energy: Optional[int] = None,
+    ) -> None:
+        # Per-call overrides fall back to the instance defaults when omitted.
+        energy = self._energy if energy is None else energy
+        feed_lines = self._feed_lines if feed_lines is None else feed_lines
         # Held for the whole job so an idle keep-alive beat waits its turn
         # instead of splicing a frame into the middle of the sequence.
         async with self._io_lock:
@@ -203,7 +212,7 @@ class AsyncMX11Printer:
                 protocol.CMD_SPEED, bytes([self._print_speed])
             )
             await self._send_command(
-                protocol.CMD_SET_ENERGY, self._energy.to_bytes(2, "little")
+                protocol.CMD_SET_ENERGY, energy.to_bytes(2, "little")
             )
             # Without this latch the energy value is accepted but never
             # applied, so even a fully black image prints grey.
@@ -219,7 +228,7 @@ class AsyncMX11Printer:
             # advances by the height of the drawn content, which looks exactly
             # like a feed value that is too small. Verified on the real MX11.
             await self._send_command(
-                protocol.CMD_FEED_PAPER, self._feed_lines.to_bytes(2, "little")
+                protocol.CMD_FEED_PAPER, feed_lines.to_bytes(2, "little")
             )
             await self._send_command(protocol.CMD_GET_DEVICE_STATE, bytes([0x00]))
 
@@ -230,20 +239,40 @@ class AsyncMX11Printer:
         dither: bool = True,
         threshold: int = imaging.DEFAULT_THRESHOLD,
         rotate: int = 0,
+        feed_lines: Optional[int] = None,
+        energy: Optional[int] = None,
     ) -> None:
         await self._print_rows(
             imaging.image_rows_from_file(
                 path, dither=dither, threshold=threshold, rotate=rotate
-            )
+            ),
+            feed_lines=feed_lines,
+            energy=energy,
         )
 
-    async def print_text(self, text: str) -> None:
-        await self._print_rows(imaging.text_rows(text))
+    async def print_text(
+        self,
+        text: str,
+        *,
+        feed_lines: Optional[int] = None,
+        energy: Optional[int] = None,
+    ) -> None:
+        await self._print_rows(
+            imaging.text_rows(text), feed_lines=feed_lines, energy=energy
+        )
 
-    async def print_qr(self, data: str) -> None:
+    async def print_qr(
+        self,
+        data: str,
+        *,
+        feed_lines: Optional[int] = None,
+        energy: Optional[int] = None,
+    ) -> None:
         # A QR is just an image with its own dither-free rendering; it reuses
         # the exact same print pipeline as print_image (see imaging.qr_rows).
-        await self._print_rows(imaging.qr_rows(data))
+        await self._print_rows(
+            imaging.qr_rows(data), feed_lines=feed_lines, energy=energy
+        )
 
 
 class MX11Printer:
@@ -297,18 +326,45 @@ class MX11Printer:
         dither: bool = True,
         threshold: int = imaging.DEFAULT_THRESHOLD,
         rotate: int = 0,
+        feed_lines: Optional[int] = None,
+        energy: Optional[int] = None,
     ) -> None:
         self._run(
             self._async_printer.print_image(
-                path, dither=dither, threshold=threshold, rotate=rotate
+                path,
+                dither=dither,
+                threshold=threshold,
+                rotate=rotate,
+                feed_lines=feed_lines,
+                energy=energy,
             )
         )
 
-    def print_text(self, text: str) -> None:
-        self._run(self._async_printer.print_text(text))
+    def print_text(
+        self,
+        text: str,
+        *,
+        feed_lines: Optional[int] = None,
+        energy: Optional[int] = None,
+    ) -> None:
+        self._run(
+            self._async_printer.print_text(
+                text, feed_lines=feed_lines, energy=energy
+            )
+        )
 
-    def print_qr(self, data: str) -> None:
-        self._run(self._async_printer.print_qr(data))
+    def print_qr(
+        self,
+        data: str,
+        *,
+        feed_lines: Optional[int] = None,
+        energy: Optional[int] = None,
+    ) -> None:
+        self._run(
+            self._async_printer.print_qr(
+                data, feed_lines=feed_lines, energy=energy
+            )
+        )
 
     def close(self) -> None:
         """Stop the background loop thread and release the event loop."""

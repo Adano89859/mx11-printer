@@ -345,6 +345,74 @@ class TestPrintQr:
         assert ids[-2] == protocol.CMD_FEED_PAPER
 
 
+class TestPerCallOverrides:
+    """A print can override the instance's feed_lines/energy for that one job
+    (e.g. the game darkens a photo or feeds extra) without a rebuild."""
+
+    def test_energy_override_changes_set_energy_payload(self):
+        async def scenario():
+            transport = FakeTransport()
+            printer = AsyncMX11Printer(transport, chunk_delay=0, energy=0x8000)
+            await printer.connect()
+            await printer.print_text("Hi", energy=0x44B4)
+            return transport
+
+        transport = run(scenario())
+        ids = _frame_ids(transport.written)
+        frame = transport.written[ids.index(protocol.CMD_SET_ENERGY)]
+        assert frame[6:8] == (0x44B4).to_bytes(2, "little")
+
+    def test_feed_override_changes_feed_payload(self):
+        async def scenario():
+            transport = FakeTransport()
+            printer = AsyncMX11Printer(transport, chunk_delay=0, feed_lines=60)
+            await printer.connect()
+            await printer.print_text("Hi", feed_lines=123)
+            return transport
+
+        transport = run(scenario())
+        ids = _frame_ids(transport.written)
+        frame = transport.written[ids.index(protocol.CMD_FEED_PAPER)]
+        assert int.from_bytes(frame[6:8], "little") == 123
+
+    def test_instance_defaults_used_when_no_override(self):
+        async def scenario():
+            transport = FakeTransport()
+            printer = AsyncMX11Printer(
+                transport, chunk_delay=0, energy=0x8000, feed_lines=60
+            )
+            await printer.connect()
+            await printer.print_text("Hi")
+            return transport
+
+        transport = run(scenario())
+        ids = _frame_ids(transport.written)
+        energy_frame = transport.written[ids.index(protocol.CMD_SET_ENERGY)]
+        feed_frame = transport.written[ids.index(protocol.CMD_FEED_PAPER)]
+        assert energy_frame[6:8] == (0x8000).to_bytes(2, "little")
+        assert int.from_bytes(feed_frame[6:8], "little") == 60
+
+    def test_overrides_available_on_print_image_and_qr(self, tmp_path):
+        path = tmp_path / "t.png"
+        Image.new("L", (protocol.ROW_WIDTH_PX, 1), color=0).save(path)
+
+        async def scenario():
+            transport = FakeTransport()
+            printer = AsyncMX11Printer(transport, chunk_delay=0)
+            await printer.connect()
+            await printer.print_image(str(path), feed_lines=99)
+            await printer.print_qr("x", feed_lines=77)
+            return transport
+
+        transport = run(scenario())
+        feeds = [
+            int.from_bytes(f[6:8], "little")
+            for f in transport.written
+            if f[2] == protocol.CMD_FEED_PAPER
+        ]
+        assert feeds == [99, 77]
+
+
 class TestFlowControl:
     def test_xoff_pauses_writes_until_xon(self):
         async def scenario():
