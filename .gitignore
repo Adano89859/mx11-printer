@@ -1,0 +1,32 @@
+# Virtual environment and bundled interpreter
+.venv/
+.python/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated calibration/diagnostic images (produced by tools/)
+band.png
+ruler.png
+emoji.png
+margins.png
+
+# Editor / OS noise
+.atl/
+.DS_Store
+Thumbs.db
+
+# Private AI dev-kit and personal project config — NOT part of the shareable
+# library. Kept out of history so the repo can be published as-is.
+.claude/
+.devkit/
+CLAUDE.md
+prompt-claude-code-mx11.md
+
+# Local AI dev-kit handoff mailbox (machine-to-machine, not shareable)
+AI-HANDOFF.md

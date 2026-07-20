@@ -1,0 +1,3 @@
+# Normalize line endings: stored as LF in the repo, checked out native.
+# Keeps history clean across Windows/Linux/macOS contributors.
+* text=auto
