@@ -16,6 +16,10 @@ PRINTER_WIDTH_PX = ROW_WIDTH_PX
 #: Vertical padding (pixels) added between wrapped text lines.
 _TEXT_LINE_PADDING = 6
 
+#: Grey level (0-255) at or above which a pixel becomes white when a fixed
+#: threshold is used instead of dithering. Only consulted when dither=False.
+DEFAULT_THRESHOLD = 128
+
 #: Default text height in pixels. Pillow's built-in bitmap font renders at
 #: roughly 8px, which on a 384px-wide thermal strip comes out as an
 #: unreadable speck, so a scalable font is loaded instead.
@@ -42,19 +46,33 @@ def load_font(size: int = DEFAULT_FONT_SIZE):
     return ImageFont.load_default()
 
 
-def load_and_prepare(path: str) -> Image.Image:
-    """Load an image, resize to the printer width and dither to 1-bit.
+def _binarize(img: Image.Image, *, dither: bool, threshold: int) -> Image.Image:
+    """Reduce a greyscale image to 1-bit.
+
+    dither=True applies Pillow's Floyd-Steinberg diffusion (best for photos).
+    dither=False applies a hard cut at ``threshold`` (best for game UI/text,
+    where diffusion smears sharp edges); pixels >= threshold become white.
+    """
+    if dither:
+        return img.convert("1")
+    binary = img.point(lambda p: 255 if p >= threshold else 0)
+    return binary.convert("1", dither=Image.Dither.NONE)
+
+
+def load_and_prepare(
+    path: str, *, dither: bool = True, threshold: int = DEFAULT_THRESHOLD
+) -> Image.Image:
+    """Load an image, resize to the printer width and reduce to 1-bit.
 
     Resizing preserves aspect ratio; the result is always exactly
-    PRINTER_WIDTH_PX wide. Conversion to mode "1" applies Pillow's default
-    Floyd-Steinberg dithering.
+    PRINTER_WIDTH_PX wide. See ``_binarize`` for dither vs threshold.
     """
     img = Image.open(path).convert("L")
     if img.width != PRINTER_WIDTH_PX:
         ratio = PRINTER_WIDTH_PX / img.width
         height = max(1, round(img.height * ratio))
         img = img.resize((PRINTER_WIDTH_PX, height))
-    return img.convert("1")
+    return _binarize(img, dither=dither, threshold=threshold)
 
 
 def rows_from_image(img: Image.Image) -> Iterable[bytes]:
@@ -68,9 +86,15 @@ def rows_from_image(img: Image.Image) -> Iterable[bytes]:
         yield encode_row(bits)
 
 
-def image_rows_from_file(path: str) -> List[bytes]:
+def image_rows_from_file(
+    path: str, *, dither: bool = True, threshold: int = DEFAULT_THRESHOLD
+) -> List[bytes]:
     """Load, prepare and pack an image file into printable rows."""
-    return list(rows_from_image(load_and_prepare(path)))
+    return list(
+        rows_from_image(
+            load_and_prepare(path, dither=dither, threshold=threshold)
+        )
+    )
 
 
 def _wrap_text(text: str, font: ImageFont.ImageFont, draw: ImageDraw.ImageDraw,

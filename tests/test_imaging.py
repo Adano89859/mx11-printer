@@ -40,6 +40,30 @@ class TestLoadAndPrepare:
         assert img.height == 7
 
 
+class TestBinarization:
+    """Per-call control over how greyscale becomes 1-bit: Floyd-Steinberg
+    dithering (default, best for photos) vs a fixed threshold (best for game
+    UI/text captures, where diffusion just smears sharp edges)."""
+
+    def test_threshold_darker_than_grey_prints_all_black(self, tmp_path):
+        path = _save_image(tmp_path, "L", (ROW_WIDTH_PX, 4), 128)
+        rows = imaging.image_rows_from_file(str(path), dither=False, threshold=200)
+        assert all(row == bytes([0xFF] * ROW_WIDTH_BYTES) for row in rows)
+
+    def test_threshold_lighter_than_grey_prints_all_white(self, tmp_path):
+        path = _save_image(tmp_path, "L", (ROW_WIDTH_PX, 4), 128)
+        rows = imaging.image_rows_from_file(str(path), dither=False, threshold=50)
+        assert all(row == bytes(ROW_WIDTH_BYTES) for row in rows)
+
+    def test_dither_is_the_default_and_mixes_a_flat_grey(self, tmp_path):
+        path = _save_image(tmp_path, "L", (ROW_WIDTH_PX, 8), 128)
+        rows = imaging.image_rows_from_file(str(path))  # dither defaults True
+        blank = bytes(ROW_WIDTH_BYTES)
+        full = bytes([0xFF] * ROW_WIDTH_BYTES)
+        assert any(row != blank for row in rows)  # produces ink
+        assert any(row != full for row in rows)   # but not solid black
+
+
 class TestImageRows:
     def test_row_count_matches_image_height(self, tmp_path):
         path = _save_image(tmp_path, "L", (ROW_WIDTH_PX, 5), 255)

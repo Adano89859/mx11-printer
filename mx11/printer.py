@@ -223,8 +223,16 @@ class AsyncMX11Printer:
             )
             await self._send_command(protocol.CMD_GET_DEVICE_STATE, bytes([0x00]))
 
-    async def print_image(self, path: str) -> None:
-        await self._print_rows(imaging.image_rows_from_file(path))
+    async def print_image(
+        self,
+        path: str,
+        *,
+        dither: bool = True,
+        threshold: int = imaging.DEFAULT_THRESHOLD,
+    ) -> None:
+        await self._print_rows(
+            imaging.image_rows_from_file(path, dither=dither, threshold=threshold)
+        )
 
     async def print_text(self, text: str) -> None:
         await self._print_rows(imaging.text_rows(text))
@@ -279,8 +287,18 @@ class MX11Printer:
     def disconnect(self) -> None:
         self._run(self._async_printer.disconnect())
 
-    def print_image(self, path: str) -> None:
-        self._run(self._async_printer.print_image(path))
+    def print_image(
+        self,
+        path: str,
+        *,
+        dither: bool = True,
+        threshold: int = imaging.DEFAULT_THRESHOLD,
+    ) -> None:
+        self._run(
+            self._async_printer.print_image(
+                path, dither=dither, threshold=threshold
+            )
+        )
 
     def print_text(self, text: str) -> None:
         self._run(self._async_printer.print_text(text))
