@@ -1,11 +1,11 @@
-"""Tests for the print.py CLI entry point.
+"""Tests for the mx11.cli entry point (also reachable via the print.py shim).
 
 MX11Printer is monkeypatched with a recording fake so these tests never
 touch BLE or asyncio event loops.
 """
 import pytest
 
-import print as cli
+import mx11.cli as cli
 from mx11 import errors
 
 
@@ -93,3 +93,10 @@ class TestErrorHandling:
         printer = FakePrinter.instances[0]
         assert ("disconnect",) in printer.calls
         assert ("close",) in printer.calls
+
+
+class TestBackwardCompatShim:
+    def test_print_shim_reexports_cli_main(self):
+        import print as shim
+
+        assert shim.main is cli.main
