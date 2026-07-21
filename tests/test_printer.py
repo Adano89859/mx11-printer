@@ -5,6 +5,7 @@ Every test drives the printer against FakeTransport; no BLE, no hardware.
 """
 import asyncio
 import time
+import warnings
 
 import pytest
 from PIL import Image
@@ -636,6 +637,76 @@ class TestSyncFacade:
 
         row_frames = [f for f in transport.written if f[2] == protocol.CMD_DRAW_BITMAP_LINE]
         assert len(row_frames) == 2
+
+
+class TestLongPrintGuard:
+    """A runaway job (classically a wide image rotated 90 degrees into a tall
+    strip) must WARN, not silently unspool paper — and never block the print."""
+
+    @staticmethod
+    def _image_of_rows(tmp_path, rows: int) -> str:
+        # Width already matches the printer, so no resize happens and the row
+        # count is exactly `rows`.
+        path = tmp_path / f"rows_{rows}.png"
+        Image.new("L", (protocol.ROW_WIDTH_PX, rows), color=0).save(path)
+        return str(path)
+
+    def test_warns_when_rows_exceed_the_guard(self, tmp_path):
+        image = self._image_of_rows(tmp_path, 3)
+
+        async def scenario():
+            transport = FakeTransport()
+            printer = AsyncMX11Printer(transport, chunk_delay=0, max_rows_warn=2)
+            await printer.connect()
+            await printer.print_image(image)
+            return transport
+
+        with pytest.warns(errors.LongPrintWarning):
+            run(scenario())
+
+    def test_no_warning_when_under_the_guard(self, tmp_path):
+        image = self._image_of_rows(tmp_path, 2)
+
+        async def scenario():
+            transport = FakeTransport()
+            printer = AsyncMX11Printer(transport, chunk_delay=0, max_rows_warn=1000)
+            await printer.connect()
+            await printer.print_image(image)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", errors.LongPrintWarning)
+            run(scenario())  # would raise if the guard fired
+
+    def test_none_disables_the_guard(self, tmp_path):
+        image = self._image_of_rows(tmp_path, 3)  # would warn at max_rows_warn=2
+
+        async def scenario():
+            transport = FakeTransport()
+            printer = AsyncMX11Printer(transport, chunk_delay=0, max_rows_warn=None)
+            await printer.connect()
+            await printer.print_image(image)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", errors.LongPrintWarning)
+            run(scenario())
+
+    def test_warning_does_not_stop_the_print(self, tmp_path):
+        image = self._image_of_rows(tmp_path, 3)
+
+        async def scenario():
+            transport = FakeTransport()
+            printer = AsyncMX11Printer(transport, chunk_delay=0, max_rows_warn=2)
+            await printer.connect()
+            await printer.print_image(image)
+            return transport
+
+        with pytest.warns(errors.LongPrintWarning):
+            transport = run(scenario())
+
+        row_frames = [
+            f for f in transport.written if f[2] == protocol.CMD_DRAW_BITMAP_LINE
+        ]
+        assert len(row_frames) == 3  # all rows still sent despite the warning
 
 
 class TestContextManager:

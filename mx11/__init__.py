@@ -12,6 +12,7 @@ from .errors import (
     AlreadyConnectedError,
     CharacteristicNotFoundError,
     ConnectionTimeoutError,
+    LongPrintWarning,
     MX11Error,
     NotConnectedError,
     PrinterNotFoundError,
@@ -29,5 +30,6 @@ __all__ = [
     "CharacteristicNotFoundError",
     "AlreadyConnectedError",
     "NotConnectedError",
+    "LongPrintWarning",
     "__version__",
 ]

@@ -28,3 +28,12 @@ class AlreadyConnectedError(MX11Error):
 
 class NotConnectedError(MX11Error):
     """An operation requiring an active connection was attempted while closed."""
+
+
+class LongPrintWarning(UserWarning):
+    """A print job is unusually long (likely a wide image rotated 90 degrees).
+
+    Not an error: the print still proceeds. It exists so a runaway job — the
+    classic case being a wide, short image rotated to portrait, which balloons
+    to thousands of rows — does not silently unspool a strip of paper.
+    """

@@ -8,6 +8,7 @@ call it exactly as in CLAUDE.md's target API.
 """
 import asyncio
 import threading
+import warnings
 from typing import List, Optional
 
 from mx11 import errors, imaging, protocol
@@ -73,6 +74,12 @@ DEFAULT_CONNECT_ATTEMPTS = 3
 #: Seconds to wait between connect() attempts.
 DEFAULT_CONNECT_RETRY_DELAY_S = 0.5
 
+#: Row count above which a print emits a LongPrintWarning. At the MX11's
+#: ~200 DPI this is roughly 125 mm of paper — long enough that hitting it by
+#: accident (typically a wide image rotated 90 degrees into a tall strip)
+#: is worth flagging. Set max_rows_warn=None to silence the guard entirely.
+DEFAULT_MAX_ROWS_WARN = 1000
+
 #: Only transient failures are retried. A missing characteristic means the
 #: wrong device answered, which no amount of retrying will fix.
 RETRYABLE_CONNECT_ERRORS = (
@@ -98,8 +105,10 @@ class AsyncMX11Printer:
         heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL_S,
         connect_attempts: int = DEFAULT_CONNECT_ATTEMPTS,
         connect_retry_delay: float = DEFAULT_CONNECT_RETRY_DELAY_S,
+        max_rows_warn: Optional[int] = DEFAULT_MAX_ROWS_WARN,
     ) -> None:
         self._transport = transport
+        self._max_rows_warn = max_rows_warn
         self._chunk_size = chunk_size
         self._chunk_delay = chunk_delay
         self._quality = quality
@@ -201,6 +210,17 @@ class AsyncMX11Printer:
         # Per-call overrides fall back to the instance defaults when omitted.
         energy = self._energy if energy is None else energy
         feed_lines = self._feed_lines if feed_lines is None else feed_lines
+        # Flag (do not block) a runaway job before feeding a metre of paper.
+        if self._max_rows_warn is not None and len(rows) > self._max_rows_warn:
+            warnings.warn(
+                f"Print job is {len(rows)} rows, above the "
+                f"{self._max_rows_warn}-row guard (~{len(rows) // 8} mm of "
+                f"paper). A wide image rotated 90 degrees can balloon like "
+                f"this. Pass max_rows_warn to raise the limit or None to "
+                f"silence it.",
+                errors.LongPrintWarning,
+                stacklevel=2,
+            )
         # Held for the whole job so an idle keep-alive beat waits its turn
         # instead of splicing a frame into the middle of the sequence.
         async with self._io_lock:
