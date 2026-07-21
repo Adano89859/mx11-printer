@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        python-version: ["3.10", "3.11", "3.12"]
         # Cover Windows on the primary version too: the printer's real
         # BleakTransport uses WinRT there, and it is the main dev platform.
         include:

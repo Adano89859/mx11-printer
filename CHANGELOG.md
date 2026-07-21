@@ -35,7 +35,7 @@ ALE-HOP MX11 thermal BLE printer (cat-printer family).
   on, print each screenshot) with a hardware-free demo runnable without a
   printer.
 - Continuous integration: GitHub Actions runs the test suite on push and pull
-  request across Python 3.9-3.12 (plus Windows on 3.12).
+  request across Python 3.10-3.12 (plus Windows on 3.12).
 
 ### Documentation
 

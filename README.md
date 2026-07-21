@@ -11,7 +11,7 @@ protocol bugs; see [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the wire details.
 
 ## Requirements
 
-- Python **3.9+**
+- Python **3.10+**
 - A Bluetooth Low Energy adapter on the host
 - An ALE-HOP MX11 (or a compatible cat-printer clone)
 
@@ -95,7 +95,7 @@ pytest
 
 The test suite runs fully headless against an in-memory fake transport — no
 printer or Bluetooth adapter required. Continuous integration runs it across
-Python 3.9–3.12.
+Python 3.10–3.12.
 
 ## License
 
