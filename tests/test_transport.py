@@ -20,7 +20,19 @@ from mx11.transport import (
     FakeTransport,
     RX_CHARACTERISTIC_UUID,
     TX_CHARACTERISTIC_UUID,
+    WINRT_TRANSIENT_WRITE_ERROR,
 )
+
+
+def _transient_winrt_error(*, via="winerror"):
+    """Build the transient WinRT write error, tagged the way bleak might
+    surface it: as an OSError carrying a ``winerror`` HRESULT, or wrapped so
+    the HRESULT only survives in the message text."""
+    if via == "winerror":
+        exc = OSError("BLE stack busy")
+        exc.winerror = WINRT_TRANSIENT_WRITE_ERROR
+        return exc
+    return OSError(f"WinError {WINRT_TRANSIENT_WRITE_ERROR}: called at an unexpected time")
 
 
 def run(coro):
@@ -38,10 +50,21 @@ class _FakeServices:
 
 
 class _FakeClient:
-    def __init__(self, address, timeout=None, *, connect_error=None, has_tx=True):
+    def __init__(
+        self,
+        address,
+        timeout=None,
+        *,
+        connect_error=None,
+        has_tx=True,
+        write_fail_times=0,
+        write_error=None,
+    ):
         self.address = address
         self.timeout = timeout
         self._connect_error = connect_error
+        self._write_fail_times = write_fail_times
+        self._write_error = write_error
         self.services = _FakeServices(has_tx)
         self.connected = False
         self.disconnect_calls = 0
@@ -59,6 +82,9 @@ class _FakeClient:
         self.connected = False
 
     async def write_gatt_char(self, uuid, data, response=False):
+        if self._write_fail_times > 0:
+            self._write_fail_times -= 1
+            raise self._write_error
         self.writes.append((uuid, bytes(data), response))
 
     async def start_notify(self, uuid, handler):
@@ -69,14 +95,20 @@ class _FakeClient:
 
 
 def _patch_bleak(monkeypatch, *, connect_error=None, has_tx=True,
-                 found_address="AA:BB:CC:DD:EE:FF", found_name="MX11"):
+                 found_address="AA:BB:CC:DD:EE:FF", found_name="MX11",
+                 write_fail_times=0, write_error=None):
     """Replace bleak.BleakClient/BleakScanner with doubles and expose the
     created client and the captured scan filter for assertions."""
     captured = {}
 
     def client_factory(address, timeout=None):
         client = _FakeClient(
-            address, timeout, connect_error=connect_error, has_tx=has_tx
+            address,
+            timeout,
+            connect_error=connect_error,
+            has_tx=has_tx,
+            write_fail_times=write_fail_times,
+            write_error=write_error,
         )
         captured["client"] = client
         return client
@@ -205,6 +237,61 @@ class TestBleakTransportIo:
         transport, client = self._connected(monkeypatch)
         run(transport.stop_notifications())
         assert client.stopped_notify == [RX_CHARACTERISTIC_UUID]
+
+
+class TestBleakTransportWriteRetry:
+    """The Windows/WinRT stack occasionally rejects a write while busy. That
+    rejection sends no bytes, so a bounded retry recovers it without ever
+    duplicating a frame on this write-without-response link."""
+
+    def _connected(self, monkeypatch, *, write_fail_times, write_error,
+                   write_attempts=3):
+        captured = _patch_bleak(
+            monkeypatch, write_fail_times=write_fail_times, write_error=write_error
+        )
+        transport = BleakTransport(
+            address="11:22:33:44:55:66",
+            write_attempts=write_attempts,
+            write_retry_delay=0,
+        )
+        run(transport.connect())
+        return transport, captured["client"]
+
+    def test_transient_error_is_retried_then_succeeds(self, monkeypatch):
+        transport, client = self._connected(
+            monkeypatch, write_fail_times=2, write_error=_transient_winrt_error()
+        )
+        run(transport.write(b"\x51\x78"))
+        # Only the final, successful write is recorded — the frame is sent once.
+        assert client.writes == [(TX_CHARACTERISTIC_UUID, b"\x51\x78", False)]
+
+    def test_transient_error_detected_from_message(self, monkeypatch):
+        transport, client = self._connected(
+            monkeypatch,
+            write_fail_times=1,
+            write_error=_transient_winrt_error(via="message"),
+        )
+        run(transport.write(b"\x01"))
+        assert client.writes == [(TX_CHARACTERISTIC_UUID, b"\x01", False)]
+
+    def test_non_transient_error_is_not_retried(self, monkeypatch):
+        transport, client = self._connected(
+            monkeypatch, write_fail_times=1, write_error=ValueError("nope")
+        )
+        with pytest.raises(ValueError):
+            run(transport.write(b"\x01"))
+        assert client.writes == []  # never reached a successful write
+
+    def test_exhausting_attempts_propagates_the_transient_error(self, monkeypatch):
+        transport, client = self._connected(
+            monkeypatch,
+            write_fail_times=5,  # more failures than attempts
+            write_error=_transient_winrt_error(),
+            write_attempts=3,
+        )
+        with pytest.raises(OSError):
+            run(transport.write(b"\x01"))
+        assert client.writes == []
 
 
 class TestFakeTransportConnection:

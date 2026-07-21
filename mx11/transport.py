@@ -5,6 +5,7 @@ it over real hardware via bleak; ``FakeTransport`` is an in-memory adapter
 that records every byte written and can inject RX notifications, which is
 what makes the rest of the library testable without any hardware.
 """
+import asyncio
 from typing import Callable, List, Optional, Protocol
 
 from mx11 import errors
@@ -12,6 +13,28 @@ from mx11 import errors
 NotificationCallback = Callable[[bytes], None]
 
 DEFAULT_DEVICE_NAME = "MX11"
+
+#: HRESULT the Windows/WinRT BLE stack raises when a write is issued while the
+#: stack is momentarily busy ("a method was called at an unexpected time").
+#: The write is REJECTED before it reaches the controller, so no bytes are
+#: sent — which is exactly why retrying it is safe on a write-without-response
+#: link, where a duplicated frame would otherwise corrupt the byte stream.
+WINRT_TRANSIENT_WRITE_ERROR = -2147483634
+
+#: Total write attempts (1 = no retry) and the pause between them.
+DEFAULT_WRITE_ATTEMPTS = 3
+DEFAULT_WRITE_RETRY_DELAY_S = 0.05
+
+
+def _is_transient_write_error(exc: BaseException) -> bool:
+    """True if ``exc`` is the known transient WinRT write glitch.
+
+    bleak may surface it as an OSError with a ``winerror`` attribute or wrap
+    it so the HRESULT only survives in the message, so both are checked.
+    """
+    if getattr(exc, "winerror", None) == WINRT_TRANSIENT_WRITE_ERROR:
+        return True
+    return str(WINRT_TRANSIENT_WRITE_ERROR) in str(exc)
 
 # Discovered from the connected GATT tree of the real MX11 (see
 # docs/PROTOCOL.md section 1). The device advertises af30 but serves ae30 —
@@ -87,10 +110,15 @@ class BleakTransport:
         address: Optional[str] = None,
         device_name: str = DEFAULT_DEVICE_NAME,
         timeout: float = DEFAULT_CONNECT_TIMEOUT_S,
+        *,
+        write_attempts: int = DEFAULT_WRITE_ATTEMPTS,
+        write_retry_delay: float = DEFAULT_WRITE_RETRY_DELAY_S,
     ) -> None:
         self._address = address
         self._device_name = device_name
         self._timeout = timeout
+        self._write_attempts = write_attempts
+        self._write_retry_delay = write_retry_delay
         self._client = None
 
     async def connect(self) -> None:
@@ -142,9 +170,21 @@ class BleakTransport:
     async def write(self, data: bytes) -> None:
         if self._client is None:
             raise errors.NotConnectedError("write() called before connect()")
-        await self._client.write_gatt_char(
-            TX_CHARACTERISTIC_UUID, data, response=False
-        )
+        attempts = max(1, self._write_attempts)
+        for attempt in range(1, attempts + 1):
+            try:
+                await self._client.write_gatt_char(
+                    TX_CHARACTERISTIC_UUID, data, response=False
+                )
+                return
+            except Exception as exc:
+                # Retry ONLY the transient WinRT glitch, which rejects the
+                # write before any byte is sent. Every other failure — and the
+                # final attempt — propagates untouched, so a genuine write
+                # error is never masked and no frame is ever duplicated.
+                if attempt >= attempts or not _is_transient_write_error(exc):
+                    raise
+                await asyncio.sleep(self._write_retry_delay)
 
     async def start_notifications(self, callback: NotificationCallback) -> None:
         if self._client is None:
