@@ -1,5 +1,7 @@
 # mx11-printer
 
+**English** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md) · [Italiano](README.it.md)
+
 A calibrated, hardware-verified Python library to drive an **ALE-HOP MX11**
 mini thermal Bluetooth Low Energy printer directly from code — `print_text`,
 `print_image`, and `print_qr` — without the official "Fun Print" app.
@@ -85,6 +87,24 @@ mx11 captura.png --feed 60 --energy 20000
 ```
 
 Run `mx11 --help` for the full flag list.
+
+## Preview & tuning GUI (optional)
+
+Prefer to tune a print by eye? Launch the optional desktop window:
+
+```bash
+mx11-preview
+```
+
+Pick an image, text, or QR; adjust threshold, dithering, rotation, font size,
+feed and energy with live feedback; see the exact 1-bit result with its blank
+feed strip and statistics (rows, approximate paper length, a long-print
+warning); export the printable PNG; and print straight to the device. The
+interface is available in **English, Spanish, French, German, Portuguese and
+Italian**.
+
+Needs `tkinter` (Python standard library; on some Linux distros install the OS
+package `python3-tk`). No extra pip dependencies.
 
 ## Development
 
