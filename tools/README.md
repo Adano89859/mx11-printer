@@ -22,6 +22,12 @@ Generators write their PNG into the current directory.
 | `scan_adv.py` | Is the printer advertising, and under which name, address, service UUID and signal strength? Dumps every BLE advertisement in range. |
 | `feed_probe.py <lines> <payload_width>` | Does the feed command work at all? Connects, draws NOTHING, sends only a feed. Any paper movement can then only come from the feed itself — this is what proved a one-byte payload is silently ignored. |
 
+## Behavioral proofs (no hardware)
+
+| Script | What it answers |
+| --- | --- |
+| `context_manager_demo.py` | Does `with MX11Printer(...) as p:` really release the device on exit, even when the body raises? Drives the facade against `FakeTransport` and narrates the connection state at each step, exiting non-zero if any guarantee is violated. No printer needed. |
+
 ## Test patterns
 
 | Script | Generates | Used to judge |

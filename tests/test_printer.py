@@ -636,3 +636,49 @@ class TestSyncFacade:
 
         row_frames = [f for f in transport.written if f[2] == protocol.CMD_DRAW_BITMAP_LINE]
         assert len(row_frames) == 2
+
+
+class TestContextManager:
+    """`with MX11Printer(...) as p:` connects on enter and ALWAYS releases the
+    device on exit — including when the body raises. This closes the
+    half-connected gotcha the game would otherwise hit on a mid-print error."""
+
+    def test_enter_connects_and_returns_the_facade(self):
+        transport = FakeTransport()
+        with MX11Printer(transport=transport, chunk_delay=0) as facade:
+            assert isinstance(facade, MX11Printer)
+            assert transport.connected is True
+
+    def test_normal_exit_disconnects_and_releases_the_loop(self):
+        transport = FakeTransport()
+        facade = MX11Printer(transport=transport, chunk_delay=0)
+        with facade:
+            pass
+        assert transport.connected is False
+        assert facade._loop.is_closed()
+
+    def test_exit_disconnects_even_when_the_body_raises(self):
+        transport = FakeTransport()
+        facade = MX11Printer(transport=transport, chunk_delay=0)
+        with pytest.raises(ValueError, match="boom"):
+            with facade:
+                assert transport.connected is True
+                raise ValueError("boom")
+        # The whole point: the error propagates, but the printer is NOT left
+        # half-connected.
+        assert transport.connected is False
+        assert facade._loop.is_closed()
+
+    def test_enter_releases_the_loop_if_connect_fails(self):
+        class _FailingConnectTransport(FakeTransport):
+            async def connect(self):
+                raise errors.PrinterNotFoundError("no device")
+
+        facade = MX11Printer(
+            transport=_FailingConnectTransport(), chunk_delay=0, connect_attempts=1
+        )
+        with pytest.raises(errors.PrinterNotFoundError):
+            with facade:
+                pass
+        # A failed __enter__ must not leak the background loop thread.
+        assert facade._loop.is_closed()

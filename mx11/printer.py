@@ -375,3 +375,27 @@ class MX11Printer:
         self._loop.call_soon_threadsafe(self._loop.stop)
         self._thread.join(timeout=5)
         self._loop.close()
+
+    def __enter__(self) -> "MX11Printer":
+        # Connect on entry so `with MX11Printer() as p:` is ready to print.
+        # If connect() fails, __exit__ is NOT called by Python, so release the
+        # background loop here to avoid leaking the daemon thread.
+        try:
+            self.connect()
+        except BaseException:
+            self.close()
+            raise
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        # Always release the device and the loop, even if the body raised.
+        # A disconnect failure must never mask an exception already unwinding,
+        # and close() must run no matter what.
+        try:
+            self.disconnect()
+        except Exception:
+            if exc_type is None:
+                raise
+        finally:
+            self.close()
+        return False  # never suppress the body's exception
