@@ -34,6 +34,9 @@ dev = ["pytest>=8"]
 
 [project.scripts]
 mx11 = "mx11.cli:main"
+# Optional Tkinter preview/tuning GUI. Needs tkinter (Python stdlib; on some
+# Linux distros install the OS package python3-tk). No extra pip deps.
+mx11-preview = "mx11.preview_gui:main"
 
 [tool.setuptools]
 packages = ["mx11"]
