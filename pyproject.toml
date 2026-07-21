@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mx11-printer"
+version = "0.1.0"
+description = "Python library to drive an ALE-HOP MX11 thermal BLE printer (cat-printer family) directly from code."
+# NOTE: add `readme = "README.md"` once the README exists (pre-publish task).
+requires-python = ">=3.9"
+authors = [{ name = "Adan Romero Marrero", email = "adanromeromarrero@gmail.com" }]
+keywords = ["thermal-printer", "ble", "bluetooth", "cat-printer", "mx11", "ale-hop", "bleak"]
+# NOTE: license is intentionally unset until the holder/year is confirmed (leaning MIT).
+# Add a `license` field and a LICENSE file before publishing.
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Printing",
+    "Typing :: Typed",
+]
+dependencies = [
+    "bleak>=0.21",
+    "Pillow>=10",
+    "qrcode>=8",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["mx11"]
+
+[tool.setuptools.package-data]
+mx11 = ["py.typed"]

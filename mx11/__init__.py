@@ -7,3 +7,27 @@ Ports and adapters layout:
 - ``printer``   — orchestration (async core + sync facade).
 - ``errors``    — exception hierarchy.
 """
+
+from .errors import (
+    AlreadyConnectedError,
+    CharacteristicNotFoundError,
+    ConnectionTimeoutError,
+    MX11Error,
+    NotConnectedError,
+    PrinterNotFoundError,
+)
+from .printer import AsyncMX11Printer, MX11Printer
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "MX11Printer",
+    "AsyncMX11Printer",
+    "MX11Error",
+    "PrinterNotFoundError",
+    "ConnectionTimeoutError",
+    "CharacteristicNotFoundError",
+    "AlreadyConnectedError",
+    "NotConnectedError",
+    "__version__",
+]

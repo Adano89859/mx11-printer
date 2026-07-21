@@ -10,6 +10,11 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
+# Packaging build artifacts
+*.egg-info/
+build/
+dist/
+
 # Generated calibration/diagnostic images (produced by tools/)
 band.png
 ruler.png
