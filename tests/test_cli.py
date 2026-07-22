@@ -6,7 +6,7 @@ touch BLE or asyncio event loops.
 import pytest
 
 import mx11.cli as cli
-from mx11 import errors
+from mx11 import errors, i18n
 
 
 class FakePrinter:
@@ -60,6 +60,12 @@ def _reset_fake_printer_instances():
     FakePrinter.instances = []
     yield
     FakePrinter.instances = []
+
+
+@pytest.fixture(autouse=True)
+def _clear_mx11_lang_env(monkeypatch):
+    """Keep MX11_LANG out of the environment unless a test sets it explicitly."""
+    monkeypatch.delenv("MX11_LANG", raising=False)
 
 
 @pytest.fixture
@@ -149,7 +155,7 @@ class TestPerCallFlags:
 
 
 class TestErrorHandling:
-    def test_printer_error_returns_nonzero_and_prints_spanish_message(
+    def test_printer_error_returns_nonzero_and_prints_error_message(
         self, monkeypatch, capsys
     ):
         monkeypatch.setattr(cli, "MX11Printer", FailingPrinter)
@@ -157,7 +163,7 @@ class TestErrorHandling:
 
         assert exit_code == 1
         captured = capsys.readouterr()
-        assert "Error" in captured.err
+        assert "error" in captured.err.lower()
 
     def test_disconnect_and_close_still_called_after_error(self, monkeypatch):
         monkeypatch.setattr(cli, "MX11Printer", FailingPrinter)
@@ -173,3 +179,71 @@ class TestBackwardCompatShim:
         import print as shim
 
         assert shim.main is cli.main
+
+
+class TestLanguageResolution:
+    """Language precedence: explicit --lang flag > MX11_LANG env var > default."""
+
+    def test_default_language_is_english(self, fake_printer):
+        cli.main(["--text", "Hola"])
+        assert cli._resolve_language([]) == i18n.DEFAULT_LANGUAGE
+
+    def test_env_var_selects_language(self, fake_printer, monkeypatch):
+        monkeypatch.setenv("MX11_LANG", "es")
+        assert cli._resolve_language([]) == "es"
+
+    def test_explicit_flag_beats_env_var(self, fake_printer, monkeypatch):
+        monkeypatch.setenv("MX11_LANG", "es")
+        assert cli._resolve_language(["--lang", "fr"]) == "fr"
+
+    def test_explicit_flag_equals_form_beats_env_var(self, fake_printer, monkeypatch):
+        monkeypatch.setenv("MX11_LANG", "es")
+        assert cli._resolve_language(["--lang=de"]) == "de"
+
+    def test_unknown_explicit_flag_falls_back_to_default(self, fake_printer):
+        assert cli._resolve_language(["--lang", "xx"]) == i18n.DEFAULT_LANGUAGE
+
+    def test_unknown_env_var_falls_back_to_default(self, fake_printer, monkeypatch):
+        monkeypatch.setenv("MX11_LANG", "xx")
+        assert cli._resolve_language([]) == i18n.DEFAULT_LANGUAGE
+
+    def test_lang_argument_is_registered_on_the_parser(self, fake_printer):
+        cli.main(["--text", "Hola", "--lang", "es"])
+        # Must not raise SystemExit for an unrecognized argument.
+
+    def test_help_text_is_rendered_in_the_requested_language(self, fake_printer):
+        parser = cli._build_parser("es")
+        help_text = parser.format_help()
+        assert i18n.translate("cli_arg_text", "es") in help_text
+
+    def test_success_message_is_localized(self, fake_printer, capsys):
+        cli.main(["--text", "Hola", "--lang", "fr"])
+        captured = capsys.readouterr()
+        assert i18n.translate("cli_done", "fr") in captured.out
+
+    def test_error_message_is_localized(self, monkeypatch, capsys):
+        monkeypatch.setattr(cli, "MX11Printer", FailingPrinter)
+        cli.main(["--text", "Hola", "--lang", "de", "--"])
+        captured = capsys.readouterr()
+        prefix = i18n.translate("cli_error", "de").split("{error}")[0]
+        assert prefix in captured.err
+
+    def test_multi_source_error_is_localized(self, fake_printer, tmp_path, capsys):
+        image_path = tmp_path / "foo.png"
+        with pytest.raises(SystemExit):
+            cli.main([str(image_path), "--text", "Hola", "--lang", "it"])
+        captured = capsys.readouterr()
+        assert i18n.translate("cli_error_one_source", "it") in captured.err
+
+
+class TestCliKeyParity:
+    def test_all_cli_keys_defined_in_every_language(self):
+        english_keys = {
+            key for key in i18n.TRANSLATIONS["en"] if key.startswith("cli_")
+        }
+        assert english_keys, "expected at least one cli_ key in the catalog"
+        for lang in i18n.LANGUAGES:
+            lang_cli_keys = {
+                key for key in i18n.TRANSLATIONS[lang] if key.startswith("cli_")
+            }
+            assert lang_cli_keys == english_keys, f"{lang} cli_ keys differ from English"

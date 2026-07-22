@@ -6,63 +6,89 @@ the thin ``print.py`` shim at the repo root:
     mx11 imagen.png
     mx11 --text "Hola"
     python print.py imagen.png
+
+The CLI language can be set with ``--lang``, the ``MX11_LANG`` environment
+variable, or falls back to English (see :func:`_resolve_language`).
 """
 import argparse
+import os
 import sys
 
-from . import errors
+from . import errors, i18n
 from .printer import MX11Printer
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Imprime una imagen, un texto o un codigo QR en la impresora MX11."
-    )
-    parser.add_argument("image", nargs="?", help="Ruta de la imagen a imprimir.")
-    parser.add_argument("--text", help="Texto a imprimir en lugar de una imagen.")
-    parser.add_argument("--qr", help="Datos para imprimir como codigo QR.")
-    parser.add_argument(
-        "--address", help="Direccion BLE de la impresora (opcional)."
-    )
+def _resolve_language(argv) -> str:
+    """Resolve the CLI language before the parser is built.
 
-    parser.add_argument(
-        "--font-size", type=int, help="Tamano de fuente para --text (px)."
-    )
+    Precedence: an explicit ``--lang``/``--lang=XX`` in ``argv`` beats the
+    ``MX11_LANG`` environment variable, which beats :data:`i18n.DEFAULT_LANGUAGE`.
+    Unknown or unsupported codes fall back to the default silently. This is a
+    manual pre-scan (not argparse) because argparse's own help text must
+    already be built in the resolved language.
+    """
+    argv = list(sys.argv[1:] if argv is None else argv)
+    for index, token in enumerate(argv):
+        if token == "--lang" and index + 1 < len(argv):
+            candidate = argv[index + 1]
+            return candidate if candidate in i18n.LANGUAGES else i18n.DEFAULT_LANGUAGE
+        if token.startswith("--lang="):
+            candidate = token.split("=", 1)[1]
+            return candidate if candidate in i18n.LANGUAGES else i18n.DEFAULT_LANGUAGE
+
+    env_lang = os.environ.get("MX11_LANG")
+    if env_lang:
+        return env_lang if env_lang in i18n.LANGUAGES else i18n.DEFAULT_LANGUAGE
+
+    return i18n.DEFAULT_LANGUAGE
+
+
+def _build_parser(lang: str) -> argparse.ArgumentParser:
+    def _(key: str) -> str:
+        return i18n.translate(key, lang)
+
+    parser = argparse.ArgumentParser(description=_("cli_description"))
+    parser.add_argument("image", nargs="?", help=_("cli_arg_image"))
+    parser.add_argument("--text", help=_("cli_arg_text"))
+    parser.add_argument("--qr", help=_("cli_arg_qr"))
+    parser.add_argument("--address", help=_("cli_arg_address"))
+
+    parser.add_argument("--font-size", type=int, help=_("cli_arg_font_size"))
     parser.add_argument(
         "--rotate",
         type=int,
         choices=[0, 90, 180, 270],
-        help="Rotacion horaria de la imagen en grados.",
+        help=_("cli_arg_rotate"),
     )
-    parser.add_argument(
-        "--threshold",
-        type=int,
-        help="Umbral 0-255 al imprimir sin tramado (--no-dither).",
-    )
+    parser.add_argument("--threshold", type=int, help=_("cli_arg_threshold"))
     parser.add_argument(
         "--no-dither",
         action="store_true",
-        help="Desactiva el tramado (corte duro blanco/negro) en la imagen.",
+        help=_("cli_arg_no_dither"),
     )
     parser.add_argument(
         "--feed",
         type=int,
         dest="feed_lines",
-        help="Lineas de avance de papel al final del trabajo.",
+        help=_("cli_arg_feed"),
     )
+    parser.add_argument("--energy", type=int, help=_("cli_arg_energy"))
     parser.add_argument(
-        "--energy", type=int, help="Energia de quemado (mas alto = mas oscuro)."
+        "--lang",
+        choices=sorted(i18n.LANGUAGES),
+        help=_("cli_arg_lang"),
     )
     return parser
 
 
 def main(argv=None) -> int:
-    parser = _build_parser()
+    lang = _resolve_language(argv)
+    parser = _build_parser(lang)
     args = parser.parse_args(argv)
 
     sources = [bool(args.image), bool(args.text), bool(args.qr)]
     if sum(sources) != 1:
-        parser.error("Debes indicar exactamente una fuente: una imagen, --text o --qr.")
+        parser.error(i18n.translate("cli_error_one_source", lang))
 
     # Only forward overrides the user actually set, so the library's own
     # defaults stay in effect otherwise.
@@ -90,10 +116,10 @@ def main(argv=None) -> int:
             if args.rotate is not None:
                 image_kwargs["rotate"] = args.rotate
             printer.print_image(args.image, **image_kwargs)
-        print("Impresion completada.")
+        print(i18n.translate("cli_done", lang))
         return 0
     except errors.MX11Error as exc:
-        print(f"Error de impresion: {exc}", file=sys.stderr)
+        print(i18n.translate("cli_error", lang).format(error=exc), file=sys.stderr)
         return 1
     finally:
         printer.disconnect()
