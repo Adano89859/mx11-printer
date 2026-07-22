@@ -109,8 +109,9 @@ imprime directamente en el dispositivo. La interfaz está disponible en
 **inglés, español, francés, alemán, portugués e italiano**.
 
 Necesita `tkinter` (biblioteca estándar de Python; en algunas distribuciones de
-Linux instala el paquete del sistema `python3-tk`). Sin dependencias pip
-adicionales.
+Linux instala el paquete del sistema `python3-tk`). `pip install
+mx11-printer[gui]` activa un tema moderno claro/oscuro; la interfaz funciona
+por completo también sin él.
 
 ## Desarrollo
 

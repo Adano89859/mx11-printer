@@ -104,7 +104,8 @@ interface is available in **English, Spanish, French, German, Portuguese and
 Italian**.
 
 Needs `tkinter` (Python standard library; on some Linux distros install the OS
-package `python3-tk`). No extra pip dependencies.
+package `python3-tk`). `pip install mx11-printer[gui]` enables a modern
+light/dark theme; the GUI works fully without it too.
 
 ## Development
 

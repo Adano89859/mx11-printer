@@ -109,7 +109,9 @@ L'interfaccia è disponibile in **inglese, spagnolo, francese, tedesco,
 portoghese e italiano**.
 
 Richiede `tkinter` (libreria standard di Python; su alcune distribuzioni Linux
-installa il pacchetto di sistema `python3-tk`). Nessuna dipendenza pip aggiuntiva.
+installa il pacchetto di sistema `python3-tk`). `pip install
+mx11-printer[gui]` attiva un tema moderno chiaro/scuro; l'interfaccia
+funziona pienamente anche senza.
 
 ## Sviluppo
 

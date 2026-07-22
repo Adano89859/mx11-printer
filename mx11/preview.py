@@ -82,6 +82,48 @@ def build_preview(
     raise ValueError(f"unknown preview kind: {kind!r} (expected one of {PREVIEW_KINDS})")
 
 
+#: Source-card fields that make sense to show for each preview kind: the
+#: image "Browse…" picker only applies to ``"image"``, while the free-text
+#: "Content" entry drives both ``"text"`` and ``"qr"``.
+_SOURCE_FIELDS_BY_KIND = {
+    "image": frozenset({"browse"}),
+    "text": frozenset({"content"}),
+    "qr": frozenset({"content"}),
+}
+
+
+def visible_source_fields(kind: str) -> set[str]:
+    """Which Source-card fields apply to ``kind``.
+
+    Used by the GUI to hide fields that do not apply to the selected source
+    kind instead of always showing every field regardless of relevance.
+    """
+    try:
+        return set(_SOURCE_FIELDS_BY_KIND[kind])
+    except KeyError:
+        raise ValueError(
+            f"unknown preview kind: {kind!r} (expected one of {PREVIEW_KINDS})"
+        ) from None
+
+
+def snap_scale_value(value: float, lo: int, hi: int, resolution: int = 1) -> int:
+    """Clamp ``value`` to ``[lo, hi]`` and round it to the nearest multiple of
+    ``resolution`` anchored at ``lo``.
+
+    Reproduces the increment behaviour that ``tk.Scale``'s ``resolution``
+    kwarg used to give us for free (energy steps of 256, etc.), now that the
+    GUI uses a themed ``ttk.Scale``/``ttkbootstrap.Scale`` instead — neither
+    of which supports ``resolution``, so the snapping has to happen in the
+    ``command=`` callback.
+    """
+    clamped = min(max(value, lo), hi)
+    if resolution <= 0:
+        return round(clamped)
+    steps = round((clamped - lo) / resolution)
+    snapped = lo + steps * resolution
+    return int(min(max(snapped, lo), hi))
+
+
 def compute_stats(
     image: Image.Image,
     *,

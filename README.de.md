@@ -112,8 +112,9 @@ druckbare PNG; und drucken Sie direkt auf dem Gerät. Die Oberfläche ist auf
 verfügbar.
 
 Benötigt `tkinter` (Python-Standardbibliothek; auf einigen Linux-Distributionen
-installieren Sie das Systempaket `python3-tk`). Keine zusätzlichen
-pip-Abhängigkeiten.
+installieren Sie das Systempaket `python3-tk`). `pip install
+mx11-printer[gui]` aktiviert ein modernes helles/dunkles Theme; die
+Oberfläche funktioniert auch ohne dieses vollständig.
 
 ## Entwicklung
 

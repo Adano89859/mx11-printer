@@ -62,6 +62,62 @@ class TestComputeStats:
         assert stats.exceeds_long_guard is False
 
 
+class TestVisibleSourceFields:
+    def test_image_kind_shows_browse_only(self):
+        assert preview.visible_source_fields("image") == {"browse"}
+
+    def test_text_kind_shows_content_only(self):
+        assert preview.visible_source_fields("text") == {"content"}
+
+    def test_qr_kind_shows_content_only(self):
+        assert preview.visible_source_fields("qr") == {"content"}
+
+    def test_unknown_kind_raises(self):
+        with pytest.raises(ValueError):
+            preview.visible_source_fields("hologram")
+
+
+class TestSnapScaleValue:
+    def test_below_lo_clamps_to_lo(self):
+        assert preview.snap_scale_value(-10, 0, 255, 1) == 0
+
+    def test_above_hi_clamps_to_hi(self):
+        assert preview.snap_scale_value(300, 0, 255, 1) == 255
+
+    def test_resolution_one_is_passthrough(self):
+        assert preview.snap_scale_value(123, 0, 255, 1) == 123
+
+    def test_resolution_one_rounds_fractional_input(self):
+        assert preview.snap_scale_value(123.6, 0, 255, 1) == 124
+
+    def test_snaps_down_to_nearer_multiple(self):
+        # 100 is closer to 0 than to 256 (the energy slider's resolution).
+        assert preview.snap_scale_value(100, 0, 0xFFFF, 256) == 0
+
+    def test_snaps_up_to_nearer_multiple(self):
+        # 200 is closer to 256 than to 0.
+        assert preview.snap_scale_value(200, 0, 0xFFFF, 256) == 256
+
+    def test_snaps_exact_multiple_unchanged(self):
+        assert preview.snap_scale_value(300, 0, 0xFFFF, 256) == 256
+
+    def test_snapped_result_still_clamped_to_hi(self):
+        # 65500 rounds up to the next 256-multiple (65536), which overshoots
+        # the real hi bound (0xFFFF == 65535) and must be clamped back down.
+        assert preview.snap_scale_value(65500, 0, 0xFFFF, 256) == 0xFFFF
+
+    def test_anchors_multiples_at_lo_not_zero(self):
+        # lo=100, resolution=50 => valid multiples are 100, 150, 200, ...
+        assert preview.snap_scale_value(105, 100, 355, 50) == 100
+
+    def test_exact_bounds_are_stable(self):
+        assert preview.snap_scale_value(0, 0, 255, 1) == 0
+        assert preview.snap_scale_value(255, 0, 255, 1) == 255
+
+    def test_return_type_is_int(self):
+        assert isinstance(preview.snap_scale_value(123.6, 0, 255, 1), int)
+
+
 class TestAnnotate:
     def test_appends_feed_strip_below_content(self):
         out = preview.annotate(_blank_1bit(100), feed_lines=40)

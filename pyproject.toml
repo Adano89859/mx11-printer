@@ -31,11 +31,17 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+gui = ["ttkbootstrap>=1.10"]
 
 [project.scripts]
 mx11 = "mx11.cli:main"
+
+[project.gui-scripts]
 # Optional Tkinter preview/tuning GUI. Needs tkinter (Python stdlib; on some
-# Linux distros install the OS package python3-tk). No extra pip deps.
+# Linux distros install the OS package python3-tk). Install the [gui] extra
+# for the modern ttkbootstrap theme; without it, the GUI falls back to plain
+# ttk and still works. Registered as a gui-script (not a console script) so
+# the installed entry point launches windowed, with no background console.
 mx11-preview = "mx11.preview_gui:main"
 
 [tool.setuptools]
