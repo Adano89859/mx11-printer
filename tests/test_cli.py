@@ -184,8 +184,11 @@ class TestBackwardCompatShim:
 class TestLanguageResolution:
     """Language precedence: explicit --lang flag > MX11_LANG env var > default."""
 
-    def test_default_language_is_english(self, fake_printer):
+    def test_default_language_is_english(self, fake_printer, monkeypatch, capsys):
+        monkeypatch.delenv("MX11_LANG", raising=False)
         cli.main(["--text", "Hola"])
+        captured = capsys.readouterr()
+        assert i18n.translate("cli_done", "en") in captured.out
         assert cli._resolve_language([]) == i18n.DEFAULT_LANGUAGE
 
     def test_env_var_selects_language(self, fake_printer, monkeypatch):
@@ -206,6 +209,18 @@ class TestLanguageResolution:
     def test_unknown_env_var_falls_back_to_default(self, fake_printer, monkeypatch):
         monkeypatch.setenv("MX11_LANG", "xx")
         assert cli._resolve_language([]) == i18n.DEFAULT_LANGUAGE
+
+    def test_repeated_lang_flag_resolves_to_the_last_occurrence(self, fake_printer):
+        """argparse's store action keeps the LAST --lang; the pre-scan used for
+        building the localized parser/help must agree with that, not the first."""
+        assert cli._resolve_language(["--lang", "es", "--lang", "de"]) == "de"
+
+    def test_repeated_lang_flag_renders_messages_in_the_last_language(
+        self, fake_printer, capsys
+    ):
+        cli.main(["--text", "x", "--lang", "es", "--lang", "de"])
+        captured = capsys.readouterr()
+        assert i18n.translate("cli_done", "de") in captured.out
 
     def test_lang_argument_is_registered_on_the_parser(self, fake_printer):
         cli.main(["--text", "Hola", "--lang", "es"])
@@ -235,6 +250,15 @@ class TestLanguageResolution:
         captured = capsys.readouterr()
         assert i18n.translate("cli_error_one_source", "it") in captured.err
 
+    def test_abbreviated_lang_flag_is_rejected(self, fake_printer):
+        """allow_abbrev=True would let argparse accept --lan/--la, but the
+        manual _resolve_language pre-scan does not recognize abbreviations, so
+        the parser must reject them too instead of silently falling back to
+        English messages while argparse accepts the abbreviated flag."""
+        with pytest.raises(SystemExit) as exc_info:
+            cli.main(["--text", "Hola", "--lan", "es"])
+        assert exc_info.value.code == 2
+
 
 class TestCliKeyParity:
     def test_all_cli_keys_defined_in_every_language(self):
@@ -247,3 +271,31 @@ class TestCliKeyParity:
                 key for key in i18n.TRANSLATIONS[lang] if key.startswith("cli_")
             }
             assert lang_cli_keys == english_keys, f"{lang} cli_ keys differ from English"
+
+
+class TestCliTemplateFormatting:
+    """cli_error and cli_done are the only cli_* templates with a placeholder
+    ({error}); every language must format them cleanly with the named args
+    the CLI actually passes, not just en/de."""
+
+    @pytest.mark.parametrize("lang", sorted(i18n.LANGUAGES))
+    def test_cli_templates_format_cleanly_in_every_language(self, lang):
+        catalog = i18n.TRANSLATIONS[lang]
+        placeholder_keys = [
+            key
+            for key in catalog
+            if key.startswith("cli_") and "{" in catalog[key]
+        ]
+        assert placeholder_keys, "expected at least one cli_ template with a placeholder"
+        for key in placeholder_keys:
+            formatted = i18n.translate(key, lang).format(error="boom")
+            assert "boom" in formatted
+
+    def test_error_path_end_to_end_in_a_non_de_en_locale(self, monkeypatch, capsys):
+        monkeypatch.setattr(cli, "MX11Printer", FailingPrinter)
+        exit_code = cli.main(["--text", "Hola", "--lang", "fr"])
+
+        assert exit_code == 1
+        captured = capsys.readouterr()
+        prefix = i18n.translate("cli_error", "fr").split("{error}")[0]
+        assert prefix in captured.err

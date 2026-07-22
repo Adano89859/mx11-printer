@@ -26,15 +26,21 @@ def _resolve_language(argv) -> str:
     Unknown or unsupported codes fall back to the default silently. This is a
     manual pre-scan (not argparse) because argparse's own help text must
     already be built in the resolved language.
+
+    If ``--lang`` is repeated, argparse's ``store`` action keeps the LAST
+    occurrence, so this pre-scan must agree: it keeps scanning to the end of
+    ``argv`` and returns the candidate from the last match, not the first.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
+    candidate = None
     for index, token in enumerate(argv):
         if token == "--lang" and index + 1 < len(argv):
             candidate = argv[index + 1]
-            return candidate if candidate in i18n.LANGUAGES else i18n.DEFAULT_LANGUAGE
-        if token.startswith("--lang="):
+        elif token.startswith("--lang="):
             candidate = token.split("=", 1)[1]
-            return candidate if candidate in i18n.LANGUAGES else i18n.DEFAULT_LANGUAGE
+
+    if candidate is not None:
+        return candidate if candidate in i18n.LANGUAGES else i18n.DEFAULT_LANGUAGE
 
     env_lang = os.environ.get("MX11_LANG")
     if env_lang:
@@ -47,7 +53,14 @@ def _build_parser(lang: str) -> argparse.ArgumentParser:
     def _(key: str) -> str:
         return i18n.translate(key, lang)
 
-    parser = argparse.ArgumentParser(description=_("cli_description"))
+    # allow_abbrev=False: an abbreviated flag like --lan would still reach
+    # argparse but escape the manual _resolve_language pre-scan above, so
+    # messages/help would silently fall back to English while argparse
+    # accepted the abbreviation. Rejecting abbreviations keeps both paths
+    # consistent.
+    parser = argparse.ArgumentParser(
+        description=_("cli_description"), allow_abbrev=False
+    )
     parser.add_argument("image", nargs="?", help=_("cli_arg_image"))
     parser.add_argument("--text", help=_("cli_arg_text"))
     parser.add_argument("--qr", help=_("cli_arg_qr"))
