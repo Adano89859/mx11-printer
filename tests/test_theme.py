@@ -36,8 +36,10 @@ class TestResolveThemeToolkit:
         assert toolkit.dark_theme == "darkly"
 
     def test_real_import_resolves_when_ttkbootstrap_is_installed(self):
-        # Sanity check against the actual installed dependency (this project
-        # installs ttkbootstrap as the optional [gui] extra).
+        # Sanity check against the real dependency. ttkbootstrap is the
+        # optional [gui] extra, so environments without it (e.g. CI) skip
+        # this instead of failing — the fallback path is covered above.
+        pytest.importorskip("ttkbootstrap")
         toolkit = theme.resolve_theme_toolkit()
         assert toolkit.available is True
         assert toolkit.module is not None
